@@ -22,8 +22,12 @@ needs no admin rights, and each new build upgrades the previous one.
 Your watchlist, saved screens and portfolio live in `%APPDATA%\Sievr\user.json`, never leaving your PC. Market data is
 cached in the same folder and refreshed when a newer file is published.
 
-Not yet in the Windows app (they exist on Android): mutual funds and CAS/demat statement import, family folders,
-price alerts, compare view and the DCF calculators.
+- **Mutual funds**: import your CAS statement PDF (CAMS, KFintech, MF Central, NSDL or CDSL; read on your PC, never
+  uploaded), a holdings CSV, or add funds by name with units and amount invested. Values refresh with AMFI's NAVs, with
+  gains, the last day's change, and asset, category and fund-house mix.
+
+Not yet in the Windows app (they exist on Android): demat share-statement import, family folders, price alerts,
+compare view and the DCF calculators.
 
 ## How it's built
 
@@ -38,3 +42,9 @@ desktop/   Compose Multiplatform for Desktop UI, packaged to MSI/EXE with jpacka
   the `Windows` workflow does this on every push to `main` and publishes the `app-latest` release.
 
 Sievr is a research tool, not investment advice, and is not registered with SEBI.
+
+## Code signing
+
+The workflow signs both installers with `signtool` when two repository secrets exist: `WINDOWS_CERT_PFX_BASE64` (a code-signing
+`.pfx`, base64-encoded) and `WINDOWS_CERT_PASSWORD`. It verifies each signature and fails the build if signing fails. With no
+certificate configured, the build still succeeds but the release notes say the installers are unsigned.

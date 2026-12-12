@@ -16,6 +16,8 @@ dependencies {
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+    // Reads password-protected CAS statement PDFs on this PC (nothing is uploaded).
+    implementation("org.apache.pdfbox:pdfbox:2.0.32")
     testImplementation(kotlin("test"))
 }
 

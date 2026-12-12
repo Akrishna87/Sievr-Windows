@@ -24,6 +24,7 @@ sealed interface Route {
     data object Screens : Route
     data object Watchlist : Route
     data object Portfolio : Route
+    data object Funds : Route
     data object About : Route
     data class Results(val screen: Screen, val saved: Boolean) : Route
     data class StockPage(val symbol: String) : Route
@@ -45,6 +46,7 @@ val LocalApp = staticCompositionLocalOf<AppState> { error("no app") }
 
 class AppState {
     val market = MarketRepository()
+    val mf = MfRepository()
     val user = UserStore()
 }
 
@@ -81,6 +83,7 @@ private val tabs = listOf(
     Tab(Route.Screens, "Screens", Icons.Filled.FilterAlt),
     Tab(Route.Watchlist, "Watchlist", Icons.AutoMirrored.Filled.List),
     Tab(Route.Portfolio, "Portfolio", Icons.Filled.PieChart),
+    Tab(Route.Funds, "Funds", Icons.Filled.AccountBalance),
     Tab(Route.About, "About", Icons.Filled.Info),
 )
 
@@ -91,6 +94,7 @@ fun Root() {
     val state by app.market.state.collectAsState()
     val user by app.user.data.collectAsState()
     LaunchedEffect(Unit) { app.market.start() }
+    LaunchedEffect(Unit) { app.mf.start() }
 
     if (!user.acceptedDisclaimer) {
         AlertDialog(
@@ -149,6 +153,7 @@ private fun Page(market: Market, nav: Nav) {
         Route.Screens -> ScreensPage(market)
         Route.Watchlist -> WatchlistPage(market)
         Route.Portfolio -> PortfolioPage(market)
+        Route.Funds -> FundsPage(market)
         Route.About -> AboutPage(market)
         is Route.Results -> ResultsPage(market, r.screen, r.saved)
         is Route.StockPage -> StockPage(market, r.symbol)

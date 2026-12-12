@@ -1,6 +1,9 @@
 package io.github.akrishna87.sievr.desktop
 
 import io.github.akrishna87.sievr.core.metrics.Enricher
+import io.github.akrishna87.sievr.core.mf.MfData
+import io.github.akrishna87.sievr.core.mf.MfHolding
+import io.github.akrishna87.sievr.core.mf.MfScheme
 import io.github.akrishna87.sievr.core.model.Market
 import io.github.akrishna87.sievr.core.model.SnapshotIO
 import io.github.akrishna87.sievr.core.screen.Screen
@@ -139,6 +142,7 @@ data class UserData(
     val watchlist: List<String> = emptyList(),
     val screens: List<Screen> = emptyList(),
     val holdings: List<Holding> = emptyList(),
+    val mfHoldings: List<MfHolding> = emptyList(),
 )
 
 /** Watchlist, saved screens and portfolio, as one JSON file in the app folder. */
@@ -159,5 +163,61 @@ class UserStore {
             tmp.copyTo(file, overwrite = true)
             tmp.delete()
         }
+    }
+}
+
+/** Latest NAVs for every mutual fund scheme (AMFI, rebuilt nightly), kept in one file that each update replaces. */
+class MfRepository {
+    data class State(
+        val data: MfData? = null,
+        val byCode: Map<Int, MfScheme> = emptyMap(),
+        val loading: Boolean = false,
+        val error: String? = null,
+    )
+
+    private val file = File(AppDir.dir, "mf.json.gz")
+    private val stamp = File(AppDir.dir, "mf.checked")
+    private val mutex = Mutex()
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    /** Loads the saved NAVs, then downloads new ones if the saved copy is a few hours old. */
+    suspend fun start() {
+        if (_state.value.data == null && file.exists()) runCatching { load() }.onFailure { file.delete() }
+        val checked = stamp.takeIf { it.exists() }?.readText()?.toLongOrNull() ?: 0L
+        if (System.currentTimeMillis() - checked > 3 * 3600_000L || _state.value.data == null) refresh()
+    }
+
+    suspend fun refresh(): Boolean = mutex.withLock {
+        _state.value = _state.value.copy(loading = true, error = null)
+        try {
+            withContext(Dispatchers.IO) {
+                val tmp = File(AppDir.dir, "mf.download")
+                tmp.writeBytes(Http.get(DATA_URL + "mf.json.gz?refresh=${System.currentTimeMillis()}"))
+                read(tmp) // make sure it parses before replacing the good copy
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+                stamp.writeText(System.currentTimeMillis().toString())
+            }
+            load()
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(
+                loading = false,
+                error = if (e is IOException) "Couldn't download the latest NAVs. Check your connection." else "NAV data couldn't be read.",
+            )
+            false
+        }
+    }
+
+    private suspend fun load() {
+        val data = withContext(Dispatchers.IO) { read(file) }
+        _state.value = State(data, data.schemes.associateBy { it.code })
+    }
+
+    private fun read(f: File): MfData = java.util.zip.GZIPInputStream(f.inputStream().buffered()).use {
+        SnapshotIO.json.decodeFromString(MfData.serializer(), it.readBytes().decodeToString())
     }
 }
